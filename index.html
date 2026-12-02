@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0e1418">
+<title>Собери пазл - WebAR</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/AR-js-org/AR.js@3.4.5/aframe/build/aframe-ar.js"></script>
+<style>
+:root{
+  --bg:#0e1418; --surface:rgba(14,20,26,.82); --line:rgba(255,183,3,.30);
+  --amber:#ffb703; --amber2:#fb8500; --coral:#e63946; --sky:#4cc9f0;
+  --leaf:#43d17c; --danger:#ff2d55; --cream:#f6f1e7; --muted:#9db2bd;
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);
+  font-family:'Rubik',system-ui,sans-serif;color:var(--cream);
+  user-select:none;-webkit-touch-callout:none}
+a-scene{position:fixed;inset:0}
+a-scene canvas{touch-action:none}
+.hidden{display:none!important}
+.mono{font-variant-numeric:tabular-nums}
+
+/* HUD */
+.hud{position:fixed;inset:0;pointer-events:none;display:flex;flex-direction:column;
+  justify-content:space-between;padding:calc(10px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom))}
+.hud-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.hud-top-right{display:flex;gap:8px;align-items:center}
+.chip{display:flex;align-items:center;gap:8px;background:var(--surface);
+  border:1px solid var(--line);border-radius:999px;padding:8px 14px;
+  font-weight:600;font-size:14px;backdrop-filter:blur(10px);
+  box-shadow:0 4px 18px rgba(0,0,0,.35)}
+.pips{display:flex;gap:4px}
+.pips i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.22);transition:.25s}
+.pips i.on{background:var(--leaf);box-shadow:0 0 7px var(--leaf)}
+.icon-btn{pointer-events:auto;width:38px;height:38px;border-radius:50%;border:1px solid var(--line);
+  background:var(--surface);color:var(--cream);font-size:17px;backdrop-filter:blur(10px);cursor:pointer;transition:.15s}
+.icon-btn:active{transform:scale(.92)}
+.hud-bottom{display:flex;flex-direction:column;align-items:center;gap:10px}
+.hint{max-width:92vw;text-align:center;background:var(--surface);border:1px solid var(--line);
+  border-radius:14px;padding:9px 16px;font-size:14px;backdrop-filter:blur(10px);transition:.2s}
+.hint.flash{border-color:var(--amber);box-shadow:0 0 14px rgba(255,183,3,.35)}
+.hud-actions{display:flex;gap:10px}
+.btn{pointer-events:auto;border:none;border-radius:14px;padding:11px 22px;font-family:inherit;
+  font-weight:700;font-size:15px;color:#1a1206;cursor:pointer;
+  background:linear-gradient(135deg,var(--amber),var(--amber2));
+  box-shadow:0 4px 16px rgba(251,133,0,.35);transition:.15s}
+.btn:active{transform:scale(.95)}
+.btn.ghost{background:var(--surface);color:var(--cream);border:1px solid var(--line);box-shadow:none}
+.btn.big{font-size:17px;padding:14px 30px;width:100%}
+
+/* Тост потери маркера */
+.toast{position:fixed;top:calc(64px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);
+  background:rgba(40,10,18,.88);border:1px solid var(--danger);color:#ffd7de;
+  border-radius:12px;padding:8px 16px;font-size:13px;z-index:30;backdrop-filter:blur(8px)}
+
+/* Оверлеи */
+.overlay{position:fixed;inset:0;z-index:40;display:grid;place-items:center;padding:18px;
+  background:
+    radial-gradient(60% 50% at 12% 8%, rgba(255,183,3,.16), transparent 60%),
+    radial-gradient(55% 45% at 88% 92%, rgba(76,201,240,.14), transparent 60%),
+    radial-gradient(40% 35% at 80% 12%, rgba(230,57,70,.10), transparent 60%),
+    rgba(10,14,18,.86);
+  backdrop-filter:blur(9px)}
+#splash{background:
+    radial-gradient(60% 50% at 12% 8%, rgba(255,183,3,.20), transparent 60%),
+    radial-gradient(55% 45% at 88% 92%, rgba(76,201,240,.18), transparent 60%),
+    var(--bg);backdrop-filter:none}
+.card{position:relative;width:min(92vw,420px);max-height:86vh;overflow:auto;
+  background:var(--surface);border:1px solid var(--line);border-radius:22px;
+  padding:26px 24px;text-align:center;box-shadow:0 24px 70px rgba(0,0,0,.55);
+  scrollbar-width:thin;scrollbar-color:var(--amber) rgba(255,255,255,.08)}
+.card::-webkit-scrollbar{width:8px}
+.card::-webkit-scrollbar-track{background:rgba(255,255,255,.08);border-radius:8px}
+.card::-webkit-scrollbar-thumb{background:var(--amber);border-radius:8px}
+.card::before{content:"";position:absolute;top:0;left:0;right:0;height:4px;
+  border-radius:22px 22px 0 0;background:linear-gradient(90deg,var(--amber),var(--coral),var(--sky))}
+.card h1{margin:6px 0 2px;font-size:32px;font-weight:800;
+  background:linear-gradient(120deg,var(--amber),var(--coral));-webkit-background-clip:text;background-clip:text;color:transparent}
+.card h2{margin:4px 0 10px;font-size:24px;font-weight:800}
+.sub{color:var(--muted);margin:0 0 18px;font-size:14px}
+.logo{font-size:56px;animation:float 2.6s ease-in-out infinite;filter:drop-shadow(0 6px 18px rgba(255,183,3,.45))}
+@keyframes float{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-9px) rotate(4deg)}}
+.loader{height:6px;border-radius:6px;background:rgba(255,255,255,.10);overflow:hidden;margin:14px 0}
+.loader i{display:block;height:100%;width:38%;border-radius:6px;
+  background:linear-gradient(90deg,var(--amber),var(--coral));animation:slide 1.2s ease-in-out infinite}
+@keyframes slide{0%{transform:translateX(-110%)}100%{transform:translateX(300%)}}
+.status{color:var(--muted);font-size:14px;min-height:20px}
+.win-emoji{font-size:58px;animation:pop .5s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pop{0%{transform:scale(.3)}100%{transform:scale(1)}}
+.win-time{font-size:18px;margin:6px 0}
+.win-time b{color:var(--amber);font-size:24px}
+.win-tier{color:var(--muted);font-size:14px;margin:0 0 18px}
+.help-card ol{text-align:left;color:var(--cream);font-size:14px;line-height:1.55;padding-left:20px;margin:8px 0 14px}
+.help-card li::marker{color:var(--amber);font-weight:700}
+.marker-img{width:min(60vw,220px);border-radius:10px;border:1px solid var(--line);background:#fff;padding:6px}
+.help-card .btn{margin-top:12px}
+.help-card a.btn{display:inline-block;text-decoration:none;margin-right:8px}
+#confetti{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+#confetti span{position:absolute;top:-12vh;width:10px;height:15px;border-radius:3px;animation:fall 2.9s linear forwards}
+@keyframes fall{to{transform:translateY(125vh) rotate(720deg)}}
+.shake{animation:shake .22s}
+@keyframes shake{0%,100%{transform:translate(0,0)}25%{transform:translate(-4px,2px)}50%{transform:translate(4px,-2px)}75%{transform:translate(-3px,-2px)}}
+</style>
+</head>
+<body>
+
+<!-- Информационная панель (HUD) -->
+<div id="hud" class="hud hidden">
+  <div class="hud-top">
+    <div class="chip"><span>🧩</span><span id="progressText">Собрано 0/6</span><span class="pips" id="pips"></span></div>
+    <div class="hud-top-right">
+      <div class="chip mono" id="timerChip">00:00</div>
+      <button class="icon-btn" id="soundBtn" aria-label="Звук">🔊</button>
+    </div>
+  </div>
+  <div class="hud-bottom">
+    <div class="hint" id="hint">Наведите камеру на маркер Hiro</div>
+    <div class="hud-actions">
+      <button class="btn ghost" id="helpBtn">Как играть?</button>
+      <button class="btn" id="resetBtn">Заново</button>
+    </div>
+  </div>
+</div>
+
+<div id="lostToast" class="toast hidden">Маркер не виден - наведите камеру на маркер Hiro</div>
+
+<!-- Заставка загрузки -->
+<div id="splash" class="overlay">
+  <div class="card">
+    <div class="logo">🧩</div>
+    <h1>Собери пазл</h1>
+    <p class="sub">WebAR-головоломка из 3D-моделей</p>
+    <div class="loader"><i></i></div>
+    <p class="status" id="splashStatus">Загружаем сцену…</p>
+  </div>
+</div>
+
+<!-- Ошибка доступа к камере -->
+<div id="camError" class="overlay hidden">
+  <div class="card">
+    <div class="win-emoji">📷</div>
+    <h2>Нет доступа к камере</h2>
+    <p class="sub">Игра работает только с камерой и по HTTPS.<br>
+      Safari: «аА» → Настройки сайтов → Камера → Разрешить.<br>
+      Chrome: значок замка → Разрешения → Камера.</p>
+    <button class="btn big" onclick="location.reload()">Обновить страницу</button>
+  </div>
+</div>
+
+<!-- Экран победы -->
+<div id="win" class="overlay hidden">
+  <div id="confetti"></div>
+  <div class="card">
+    <div class="win-emoji" id="winMedal">🏆</div>
+    <h2>Пазл собран!</h2>
+    <p class="win-time">Ваше время: <b class="mono" id="winTime">00:00</b></p>
+    <p class="win-tier" id="winTier"></p>
+    <button class="btn big" id="againBtn">Сыграть ещё</button>
+  </div>
+</div>
+
+<!-- Справка -->
+<div id="help" class="overlay hidden">
+  <div class="card help-card">
+    <h2>Как играть</h2>
+    <ol>
+      <li>Покажите маркер Hiro: распечатайте его или откройте на втором экране.</li>
+      <li>Наведите камеру так, чтобы маркер был виден целиком.</li>
+      <li>Наведите прицел на деталь и коснитесь экрана - деталь подсветится.</li>
+      <li>Коснитесь её полупрозрачного силуэта на основании.</li>
+      <li>Соберите все 6 деталей как можно быстрее!</li>
+    </ol>
+    <img class="marker-img" src="assets/hiro.png" alt="Маркер Hiro">
+    <div>
+      <a class="btn ghost" href="marker.html" target="_blank" rel="noopener">Маркер на весь экран</a>
+      <button class="btn" id="helpClose">Понятно</button>
+    </div>
+  </div>
+</div>
+
+<!-- 3D-сцена -->
+<a-scene embedded vr-mode-ui="enabled: false"
+  arjs="sourceType: webcam; debugUIEnabled: false;"
+  renderer="antialias: true; colorManagement: true;"
+  game-manager>
+  <a-entity light="type: ambient; intensity: 0.9"></a-entity>
+  <a-entity light="type: directional; intensity: 0.55" position="1 2 1"></a-entity>
+  <a-marker preset="hiro" id="marker" smooth="true" smoothCount="5" smoothTolerance="0.01" smoothThreshold="2">
+    <a-entity id="board">
+      <a-cylinder radius="0.52" height="0.02" position="0 0.01 0" color="#22333b" material="roughness: 0.9"></a-cylinder>
+      <a-ring rotation="-90 0 0" position="0 0.021 0" radius-inner="0.50" radius-outer="0.52"
+              material="shader: flat; color: #ffb703; opacity: 0.85"></a-ring>
+      <a-entity id="slots"></a-entity>
+      <a-entity id="pieces"></a-entity>
+    </a-entity>
+  </a-marker>
+  <a-entity camera id="cam">
+    <a-ring id="reticle" position="0 0 -1" radius-inner="0.014" radius-outer="0.022"
+            material="shader: flat; color: #ffffff; opacity: 0.85; transparent: true"></a-ring>
+  </a-entity>
+</a-scene>
+
+<script>
+'use strict';
+/* ===== Конфигурация деталей (размеры в единицах ширины маркера) ===== */
+const PIECES = [
+  { id:'foundation', label:'Фундамент', color:'#8d99ae',
+    geom:{primitive:'box', width:0.62, height:0.06, depth:0.62},
+    target:{p:[0,0.05,0],        r:[0,0,0]},  start:{p:[-0.95,0.03,0.38], r:[0,24,0]} },
+  { id:'walls',      label:'Стены',     color:'#f1e0c5',
+    geom:{primitive:'box', width:0.50, height:0.32, depth:0.50},
+    target:{p:[0,0.24,0],        r:[0,0,0]},  start:{p:[0.95,0.16,0.32],  r:[0,-38,0]} },
+  { id:'roof',       label:'Крыша',     color:'#e63946',
+    geom:{primitive:'cone', segmentsRadial:4, radiusBottom:0.46, height:0.26},
+    target:{p:[0,0.53,0],        r:[0,45,0]}, start:{p:[-0.85,0.13,-0.58],r:[0,70,0]} },
+  { id:'door',       label:'Дверь',     color:'#7f4f24',
+    geom:{primitive:'box', width:0.13, height:0.20, depth:0.03},
+    target:{p:[-0.12,0.18,0.265],r:[0,0,0]},  start:{p:[0.88,0.10,-0.60], r:[0,-25,0]} },
+  { id:'window',     label:'Окно',      color:'#4cc9f0',
+    geom:{primitive:'box', width:0.13, height:0.13, depth:0.03},
+    target:{p:[0.13,0.30,0.265], r:[0,0,0]},  start:{p:[0.02,0.065,0.95], r:[0,40,0]} },
+  { id:'chimney',    label:'Дымоход',   color:'#5f5a52',
+    geom:{primitive:'box', width:0.08, height:0.20, depth:0.08},
+    target:{p:[0.16,0.57,-0.12], r:[0,0,0]},  start:{p:[0.05,0.10,-0.95], r:[0,-15,0]} }
+];
+const byId = {}; PIECES.forEach(p => byId[p.id] = p);
+const v3 = a => a.join(' ');
+const $ = id => document.getElementById(id);
+
+/* ===== Звуковые сигналы (Web Audio API, синтез без файлов) ===== */
+const Sfx = {
+  ctx:null, on:true,
+  unlock(){ const AC = window.AudioContext || window.webkitAudioContext;
+    if(!this.ctx && AC) this.ctx = new AC();
+    if(this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); },
+  tone(f, t0, dur, type, gain){ const c=this.ctx, o=c.createOscillator(), g=c.createGain();
+    o.type=type; o.frequency.value=f;
+    g.gain.setValueAtTime(0.0001,t0);
+    g.gain.exponentialRampToValueAtTime(gain,t0+0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
+    o.connect(g); g.connect(c.destination); o.start(t0); o.stop(t0+dur+0.05); },
+  play(n){ if(!this.on || !this.ctx) return; const t=this.ctx.currentTime;
+    if(n==='select') this.tone(660,t,0.09,'sine',0.08);
+    else if(n==='place'){ this.tone(523.25,t,0.12,'triangle',0.12); this.tone(783.99,t+0.09,0.16,'triangle',0.12); }
+    else if(n==='error') this.tone(150,t,0.20,'square',0.07);
+    else if(n==='reset'){ this.tone(440,t,0.08,'sine',0.07); this.tone(330,t+0.07,0.10,'sine',0.07); }
+    else if(n==='win') [523.25,659.25,783.99,1046.5].forEach((f,i)=>this.tone(f,t+i*0.12,0.22,'triangle',0.12)); }
+};
+
+/* ===== Игровая логика: компонент game-manager ===== */
+AFRAME.registerComponent('game-manager', {
+  init(){
+    this.state = { placed:0, total:PIECES.length, selected:null, running:false,
+                   startAt:0, elapsed:0, won:false, markerVisible:false };
+    this.pieceState = {}; this.filled = {}; this.pieceEls = {}; this.slotEls = {};
+    this.gen = 0; this._hoverAt = 0;
+    this.raycaster = new THREE.Raycaster();
+    this._origin = new THREE.Vector3(); this._dir = new THREE.Vector3(); this._quat = new THREE.Quaternion();
+    this.marker = $('marker'); this.board = $('board'); this.reticle = $('reticle');
+    this.buildWorld(); this.bindUI(); this.bindScene();
+    this.renderProgress();
+    this.timerInterval = setInterval(() => this.renderTimer(), 250);
+  },
+
+  /* Создание силуэтов и деталей */
+  buildWorld(){
+    const slots = $('slots'), pieces = $('pieces');
+    PIECES.forEach(cfg => {
+      this.pieceState[cfg.id] = 'free'; this.filled[cfg.id] = false;
+      // Силуэт-слот: полупрозрачный примитив + каркас
+      const slot = document.createElement('a-entity');
+      slot.dataset.slot = cfg.id;
+      slot.setAttribute('geometry', cfg.geom);
+      slot.setAttribute('material', {shader:'flat', color:cfg.color, opacity:0.16, transparent:true, depthWrite:false});
+      slot.setAttribute('position', v3(cfg.target.p));
+      slot.setAttribute('rotation', v3(cfg.target.r));
+      slot.setAttribute('animation__pulse', {property:'material.opacity', from:0.14, to:0.26, dur:1500, dir:'alternate', loop:true, easing:'easeInOutSine'});
+      const wire = document.createElement('a-entity');
+      wire.setAttribute('geometry', cfg.geom);
+      wire.setAttribute('material', {shader:'flat', color:cfg.color, wireframe:true, opacity:0.4, transparent:true});
+      slot.appendChild(wire); slots.appendChild(slot); this.slotEls[cfg.id] = slot;
+      // Деталь: GLB-модель, при ошибке загрузки - процедурный примитив
+      const el = document.createElement('a-entity');
+      el.dataset.piece = cfg.id;
+      el.setAttribute('position', v3(cfg.start.p));
+      el.setAttribute('rotation', v3(cfg.start.r));
+      el.setAttribute('gltf-model', 'url(assets/' + cfg.id + '.glb)');
+      let settled = false;
+      const fallback = () => { if(settled) return; settled = true;
+        el.removeAttribute('gltf-model');
+        el.setAttribute('geometry', cfg.geom);
+        el.setAttribute('material', {color:cfg.color, roughness:0.85, metalness:0.05}); };
+      el.addEventListener('model-loaded', () => { settled = true; });
+      el.addEventListener('model-error', fallback);
+      setTimeout(fallback, 7000);
+      // Кольцо подсветки выбранной детали
+      const ring = document.createElement('a-ring');
+      ring.setAttribute('rotation','-90 0 0');
+      ring.setAttribute('position', '0 ' + (-cfg.geom.height/2 + 0.004) + ' 0');
+      ring.setAttribute('radius-inner', 0.12); ring.setAttribute('radius-outer', 0.15);
+      ring.setAttribute('material','shader: flat; color: #ffb703; opacity: 0.95');
+      ring.setAttribute('visible', false);
+      el.appendChild(ring); el._ring = ring;
+      pieces.appendChild(el); this.pieceEls[cfg.id] = el;
+    });
+  },
+
+  bindUI(){
+    $('resetBtn').addEventListener('click', () => { Sfx.unlock(); this.reset(); });
+    $('againBtn').addEventListener('click', () => { Sfx.unlock(); this.reset(); });
+    $('helpBtn').addEventListener('click', () => { Sfx.unlock(); $('help').classList.remove('hidden'); });
+    $('helpClose').addEventListener('click', () => $('help').classList.add('hidden'));
+    $('help').addEventListener('click', e => { if(e.target === $('help')) $('help').classList.add('hidden'); });
+    $('soundBtn').addEventListener('click', () => { Sfx.unlock(); Sfx.on = !Sfx.on;
+      $('soundBtn').textContent = Sfx.on ? '🔊' : '🔇'; });
+  },
+
+  bindScene(){
+    const scene = this.el;
+    scene.addEventListener('loaded', () => {
+      $('splashStatus').textContent = 'Разрешите доступ к камере…';
+      scene.canvas.addEventListener('click', () => { Sfx.unlock(); this.handleTap(); });
+    });
+    scene.addEventListener('camera-init', () => {
+      $('splash').classList.add('hidden'); $('hud').classList.remove('hidden');
+      this.hint('Наведите камеру на маркер Hiro');
+    });
+    scene.addEventListener('camera-error', () => {
+      $('splash').classList.add('hidden'); $('camError').classList.remove('hidden');
+    });
+    setTimeout(() => { if(!$('splash').classList.contains('hidden'))
+      $('splashStatus').textContent = 'Если запрос камеры не появился - обновите страницу и разрешите доступ'; }, 12000);
+  },
+
+  /* Покадровый контроль видимости маркера и подсветки прицела */
+  tick(t){
+    const vis = this.marker.object3D.visible;
+    if(vis !== this.state.markerVisible){ this.state.markerVisible = vis; this.onMarkerChange(vis); }
+    if(t - this._hoverAt > 100){ this._hoverAt = t; this.updateHover(); }
+  },
+
+  onMarkerChange(vis){
+    $('lostToast').classList.toggle('hidden', vis || this.state.won || (!this.state.running && this.state.placed === 0));
+    if(vis && !this.state.running && !this.state.won && this.state.startAt === 0){
+      this.startTimer(); this.hint('Выберите деталь: наведите прицел и коснитесь экрана');
+    }
+  },
+
+  /* Луч из центра камеры (не зависит от калиброванной матрицы проекции) */
+  pick(){
+    if(!this.state.markerVisible) return null;
+    const cam = this.el.camera;
+    cam.getWorldPosition(this._origin);
+    this._dir.set(0,0,-1).applyQuaternion(cam.getWorldQuaternion(this._quat)).normalize();
+    this.raycaster.set(this._origin, this._dir);
+    const objs = [];
+    PIECES.forEach(c => { if(this.pieceState[c.id] !== 'placed') objs.push(this.pieceEls[c.id].object3D);
+                          if(!this.filled[c.id]) objs.push(this.slotEls[c.id].object3D); });
+    const hits = this.raycaster.intersectObjects(objs, true);
+    for(const h of hits){ let o = h.object;
+      while(o){ if(o.el && (o.el.dataset.piece || o.el.dataset.slot)) return o.el; o = o.parent; } }
+    return null;
+  },
+
+  updateHover(){
+    const el = this.pick();
+    this.reticle.setAttribute('material','color', el ? '#ffb703' : '#ffffff');
+    this.reticle.setAttribute('scale', el ? '1.3 1.3 1.3' : '1 1 1');
+  },
+
+  handleTap(){
+    if(this.state.won) return;
+    const el = this.pick(); if(!el) return;
+    if(el.dataset.piece) this.onPieceTap(el.dataset.piece);
+    else if(el.dataset.slot) this.onSlotTap(el.dataset.slot);
+  },
+
+  onPieceTap(id){
+    if(this.pieceState[id] === 'placed') return;
+    if(this.state.selected === id){ this.deselect(); this.hint('Выбор снят'); Sfx.play('select'); return; }
+    this.select(id);
+  },
+
+  select(id){
+    if(this.state.selected) this.deselect();
+    this.state.selected = id; this.pieceState[id] = 'selected';
+    const el = this.pieceEls[id];
+    el._ring.setAttribute('visible', true);
+    el.setAttribute('animation__pulse', {property:'scale', from:'1 1 1', to:'1.1 1.1 1.1', dur:480, dir:'alternate', loop:true, easing:'easeInOutSine'});
+    this.hint('«' + byId[id].label + '» - коснитесь её силуэта на основании');
+    Sfx.play('select');
+  },
+
+  deselect(){
+    const id = this.state.selected; if(!id) return;
+    const el = this.pieceEls[id];
+    el.removeAttribute('animation__pulse'); el.setAttribute('scale','1 1 1');
+    el._ring.setAttribute('visible', false);
+    this.pieceState[id] = 'free'; this.state.selected = null;
+  },
+
+  onSlotTap(id){
+    if(this.filled[id]) return;
+    if(!this.state.selected){ this.hint('Сначала выберите деталь'); Sfx.play('select'); return; }
+    if(this.state.selected === id) this.place(id); else this.miss(id);
+  },
+
+  /* Установка детали на целевое место */
+  place(id){
+    const el = this.pieceEls[id], cfg = byId[id], slot = this.slotEls[id], g = this.gen;
+    this.deselect();
+    this.pieceState[id] = 'placed'; this.filled[id] = true;
+    slot.removeAttribute('animation__pulse'); slot.setAttribute('visible', false);
+    el.setAttribute('animation__pos', {property:'position', to:v3(cfg.target.p), dur:450, easing:'easeOutQuad'});
+    el.setAttribute('animation__rot', {property:'rotation', to:v3(cfg.target.r), dur:450, easing:'easeOutQuad'});
+    Sfx.play('place');
+    el.addEventListener('animationcomplete__pos', () => {
+      if(g !== this.gen) return;
+      this.state.placed++; this.renderProgress();
+      this.hint('Установлено: ' + cfg.label + ' (' + this.state.placed + '/' + this.state.total + ')');
+      if(this.state.placed === this.state.total) this.win();
+    }, {once:true});
+  },
+
+  /* Ошибка: деталь не подходит к силуэту */
+  miss(slotId){
+    const slot = this.slotEls[slotId], cfg = byId[slotId];
+    slot.setAttribute('animation__err', {property:'material.color', from:cfg.color, to:'#ff2d55', dur:140, dir:'alternate', loop:2, easing:'easeInOutQuad'});
+    setTimeout(() => { slot.removeAttribute('animation__err'); slot.setAttribute('material','color', cfg.color); }, 620);
+    const sc = this.el; sc.classList.add('shake'); setTimeout(() => sc.classList.remove('shake'), 240);
+    this.hint('«' + byId[this.state.selected].label + '» не подходит к этому месту');
+    Sfx.play('error');
+  },
+
+  win(){
+    this.state.won = true; this.state.running = false;
+    this.state.elapsed = performance.now() - this.state.startAt;
+    this.renderTimer();
+    const s = Math.round(this.state.elapsed / 1000);
+    $('winTime').textContent = this.fmt(this.state.elapsed);
+    const tier = s <= 40 ? ['🥇','Молниеносная сборка!'] : s <= 75 ? ['🥈','Отличный результат!'] : ['🥉','Собрано! Попробуйте быстрее.'];
+    $('winMedal').textContent = tier[0]; $('winTier').textContent = tier[1];
+    $('win').classList.remove('hidden'); $('lostToast').classList.add('hidden');
+    this.board.setAttribute('animation__spin', {property:'rotation', to:'0 360 0', dur:14000, loop:true, easing:'linear'});
+    const box = $('confetti'); box.innerHTML = '';
+    const cols = ['#ffb703','#e63946','#4cc9f0','#43d17c','#f6f1e7','#fb8500'];
+    for(let i = 0; i < 28; i++){ const sp = document.createElement('span');
+      sp.style.left = Math.random()*100 + '%'; sp.style.background = cols[i % cols.length];
+      sp.style.animationDelay = (Math.random()*0.7) + 's'; box.appendChild(sp); }
+    setTimeout(() => { box.innerHTML = ''; }, 3800);
+    this.hint('Победа!'); Sfx.play('win');
+  },
+
+  reset(){
+    this.gen++;
+    PIECES.forEach(cfg => {
+      const el = this.pieceEls[cfg.id], slot = this.slotEls[cfg.id];
+      el.removeAttribute('animation__pos'); el.removeAttribute('animation__rot'); el.removeAttribute('animation__pulse');
+      el.setAttribute('position', v3(cfg.start.p)); el.setAttribute('rotation', v3(cfg.start.r));
+      el.setAttribute('scale','1 1 1'); el._ring.setAttribute('visible', false);
+      this.pieceState[cfg.id] = 'free'; this.filled[cfg.id] = false;
+      slot.setAttribute('visible', true); slot.setAttribute('material','color', cfg.color);
+      slot.setAttribute('animation__pulse', {property:'material.opacity', from:0.14, to:0.26, dur:1500, dir:'alternate', loop:true, easing:'easeInOutSine'});
+    });
+    this.board.removeAttribute('animation__spin'); this.board.setAttribute('rotation','0 0 0');
+    Object.assign(this.state, {placed:0, selected:null, running:false, startAt:0, elapsed:0, won:false});
+    $('win').classList.add('hidden'); $('confetti').innerHTML = '';
+    this.renderProgress(); this.renderTimer();
+    if(this.state.markerVisible){ this.startTimer(); this.hint('Новая попытка: выберите деталь'); }
+    else this.hint('Наведите камеру на маркер Hiro');
+    Sfx.play('reset');
+  },
+
+  startTimer(){ this.state.startAt = performance.now(); this.state.running = true; },
+  fmt(ms){ const s = Math.floor(ms/1000);
+    return String(Math.floor(s/60)).padStart(2,'0') + ':' + String(s%60).padStart(2,'0'); },
+  renderTimer(){ if(this.state.running) this.state.elapsed = performance.now() - this.state.startAt;
+    $('timerChip').textContent = this.fmt(this.state.elapsed); },
+  renderProgress(){
+    $('progressText').textContent = 'Собрано ' + this.state.placed + '/' + this.state.total;
+    const p = $('pips'); p.innerHTML = '';
+    for(let i = 0; i < this.state.total; i++){ const d = document.createElement('i');
+      if(i < this.state.placed) d.className = 'on'; p.appendChild(d); }
+  },
+  hint(msg){ const h = $('hint'); h.textContent = msg;
+    h.classList.remove('flash'); void h.offsetWidth; h.classList.add('flash');
+    setTimeout(() => h.classList.remove('flash'), 350); }
+});
+</script>
+</body>
+</html>
