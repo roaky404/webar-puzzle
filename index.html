@@ -139,7 +139,7 @@ a-scene canvas{touch-action:none}
   </div>
   <div class="hud-bottom">
     <div class="coach hidden" id="coach"><span class="dot"></span><span id="coachText"></span></div>
-    <div class="hint" id="hint">Наведите камеру на маркер</div>
+    <div class="hint" id="hint">Наведите камеру на маркер Hiro</div>
     <div class="hud-actions">
       <button class="icon-btn" id="helpBtn" aria-label="Как играть">?</button>
       <button class="btn ghost sm" id="modeBtn">Вид спереди</button>
@@ -148,7 +148,7 @@ a-scene canvas{touch-action:none}
   </div>
 </div>
 
-<div id="lostToast" class="toast hidden">Маркер не виден - наведите камеру на маркер</div>
+<div id="lostToast" class="toast hidden">Маркер не виден - наведите камеру на маркер Hiro</div>
 
 <div id="splash" class="overlay">
   <div class="card">
@@ -194,10 +194,9 @@ a-scene canvas{touch-action:none}
       <li>Индикатор внизу подскажет, если ракурс неудобный.</li>
       <li>Соберите все 6 деталей как можно быстрее!</li>
     </ol>
-    <img class="marker-img" id="helpMarkerImg" alt="Маркер игры">
+    <img class="marker-img" src="assets/hiro.png" alt="Маркер Hiro" onerror="this.style.display='none'">
     <div>
-      <a class="btn ghost" id="markerLink" target="_blank" rel="noopener">Маркер на весь экран</a>
-      <a class="btn ghost" id="markerDownload" download="webar-puzzle-marker.png">Скачать</a>
+      <a class="btn ghost" href="marker.html" target="_blank" rel="noopener">Маркер на весь экран</a>
       <button class="btn" id="helpClose">Понятно</button>
     </div>
   </div>
@@ -207,7 +206,7 @@ a-scene canvas{touch-action:none}
   arjs="sourceType: webcam; debugUIEnabled: false;"
   renderer="antialias: true; sortObjects: true;"
   game-manager>
-  <a-marker id="marker" type="pattern" smooth="true" smoothCount="5" smoothTolerance="0.01" smoothThreshold="2">
+  <a-marker preset="hiro" id="marker" smooth="true" smoothCount="5" smoothTolerance="0.01" smoothThreshold="2">
     <a-entity id="stage" rotation="-90 0 0" position="0 0 0.35">
       <a-entity light="type: ambient; intensity: 0.65; color: #fff3e0"></a-entity>
       <a-entity light="type: directional; intensity: 0.9; color: #ffd9a0" position="-1 2 1.5"></a-entity>
@@ -231,55 +230,6 @@ a-scene canvas{touch-action:none}
 
 <script>
 'use strict';
-const $ = id => document.getElementById(id);
-
-/* ===== Собственный маркер приложения =====
-   Рисуется кодом, из него же генерируется pattern-файл для AR.js.
-   Рисунок симметричен при поворотах и отражениях, поэтому распознавание
-   не зависит от ориентации маркера в кадре. */
-function drawMarker(ctx, S){
-  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, S, S);
-  const b = Math.round(S * 0.25);
-  ctx.fillStyle = '#fff'; ctx.fillRect(b, b, S - 2*b, S - 2*b);
-  const inner = S - 2*b, cell = inner / 5;
-  const on = [[0,0],[0,2],[0,4],[2,0],[2,2],[2,4],[4,0],[4,2],[4,4]];
-  ctx.fillStyle = '#000';
-  on.forEach(([r,c]) => ctx.fillRect(b + c*cell, b + r*cell, cell, cell));
-}
-const markerCanvas = document.createElement('canvas');
-markerCanvas.width = markerCanvas.height = 512;
-drawMarker(markerCanvas.getContext('2d'), 512);
-const markerImageURL = markerCanvas.toDataURL('image/png');
-
-function buildPatternURL(){
-  const c = document.createElement('canvas'); c.width = c.height = 16;
-  const x = c.getContext('2d');
-  x.drawImage(markerCanvas, 128, 128, 256, 256, 0, 0, 16, 16);
-  const d = x.getImageData(0, 0, 16, 16).data;
-  const base = [];
-  for(let r = 0; r < 16; r++){
-    const row = [];
-    for(let q = 0; q < 16; q++){ const i = (r*16 + q)*4; row.push([d[i], d[i+1], d[i+2]]); }
-    base.push(row);
-  }
-  const rot = m => m[0].map((_, i) => m.map(row => row[i]).reverse());
-  const mats = [base];
-  for(let k = 0; k < 3; k++) mats.push(rot(mats[k]));
-  let out = '';
-  mats.forEach(m => {
-    for(let ch = 0; ch < 3; ch++){
-      for(let r = 0; r < 16; r++) out += m[r].map(p => p[ch]).join(' ') + '\n';
-    }
-  });
-  return URL.createObjectURL(new Blob([out], {type:'text/plain'}));
-}
-const markerEl = document.getElementById('marker');
-markerEl.setAttribute('patternUrl', buildPatternURL());
-markerEl.setAttribute('patternRatio', '0.5');
-$('helpMarkerImg').src = markerImageURL;
-$('markerLink').href = 'marker.html';
-$('markerDownload').href = markerImageURL;
-
 /* ===== Конфигурация деталей ===== */
 const PIECES = [
   { id:'foundation', label:'Фундамент', color:'#8d99ae',
@@ -290,7 +240,7 @@ const PIECES = [
     target:{p:[0,0.24,0],         r:[0,0,0]},  start:{p:[0.71,0.16,0.41],   r:[0,-38,0]} },
   { id:'roof',       label:'Крыша',     color:'#e63946',
     geom:{primitive:'cone', segmentsRadial:4, radiusBottom:0.46, height:0.28},
-    target:{p:[0,0.54,0],         r:[0,45,0]}, start:{p:[-0.71,0.14,-0.41], r:[0,70,0]} },
+    target:{p:[0,0.57,0],         r:[0,45,0]}, start:{p:[-0.71,0.14,-0.41], r:[0,70,0]} },
   { id:'door',       label:'Дверь',     color:'#7f4f24',
     geom:{primitive:'box', width:0.13, height:0.20, depth:0.03},
     target:{p:[-0.12,0.18,0.265], r:[0,0,0]},  start:{p:[0.71,0.10,-0.41],  r:[0,-25,0]} },
@@ -299,12 +249,15 @@ const PIECES = [
     target:{p:[0.13,0.30,0.265],  r:[0,0,0]},  start:{p:[0,0.065,0.82],     r:[0,40,0]} },
   { id:'chimney',    label:'Дымоход',   color:'#5f5a52',
     geom:{primitive:'box', width:0.08, height:0.20, depth:0.08},
-    target:{p:[0.16,0.58,-0.12],  r:[0,0,0]},  start:{p:[0,0.10,-0.82],     r:[0,-15,0]} }
+    target:{p:[0.16,0.61,-0.12],  r:[0,0,0]},  start:{p:[0,0.10,-0.82],     r:[0,-15,0]} }
 ];
 const byId = {}; PIECES.forEach(p => byId[p.id] = p);
 const v3 = a => a.join(' ');
+const $ = id => document.getElementById(id);
 
-/* ===== Приведение габаритов загруженной модели к конфигурации ===== */
+/* ===== Приведение габаритов загруженной модели к конфигурации =====
+   Устраняет расхождение осей Y/Z между редактором и glTF: деталь всегда
+   получает заданные ширину, высоту и глубину и центрируется в нуле. */
 function normalizeModel(model, geom){
   model.updateMatrixWorld(true);
   const invRoot = new THREE.Matrix4().copy(model.matrixWorld).invert();
@@ -333,7 +286,7 @@ function normalizeModel(model, geom){
   model.position.set(-center.x * sx, -center.y * sy, -center.z * sz);
 }
 
-/* ===== Чистая обводка силуэта: только рёбра, без диагоналей ===== */
+/* ===== Чистая обводка силуэта: только рёбра, без диагоналей триангуляции ===== */
 function makeOutline(geom, color){
   const g = geom.primitive === 'cone'
     ? new THREE.ConeGeometry(geom.radiusBottom, geom.height, geom.segmentsRadial || 4, 1)
@@ -735,7 +688,7 @@ AFRAME.registerComponent('game-manager', {
     $('win').classList.add('hidden'); $('confetti').innerHTML = '';
     this.renderProgress(); this.renderTimer();
     if(this.state.markerVisible){ this.startTimer(); this.hint('Новая попытка: выберите деталь'); }
-    else this.hint('Наведите камеру на маркер');
+    else this.hint('Наведите камеру на маркер Hiro');
     Sfx.play('reset');
   },
 
