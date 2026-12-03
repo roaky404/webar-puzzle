@@ -16,13 +16,28 @@
   --leaf:#43d17c; --danger:#ff2d55; --cream:#f6f1e7; --muted:#9db2bd;
 }
 *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);
+/* Фон только у html: видео AR.js лежит на z-index -2 и должно быть видно */
+html{height:100%;background:var(--bg)}
+body{margin:0;height:100%;overflow:hidden;background:transparent;
   font-family:'Rubik',system-ui,sans-serif;color:var(--cream);
   user-select:none;-webkit-touch-callout:none}
-a-scene{position:fixed;inset:0}
+/* Сцена без принудительного позиционирования: размерами canvas и видео управляет AR.js */
+a-scene{display:block;position:relative;width:100%;height:100%}
 a-scene canvas{touch-action:none}
 .hidden{display:none!important}
 .mono{font-variant-numeric:tabular-nums}
+
+/* Прицел в DOM: не зависит от проекции AR-камеры */
+.reticle{position:fixed;left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;
+  border:3px solid rgba(255,255,255,.92);border-radius:50%;z-index:15;pointer-events:none;
+  box-shadow:0 0 10px rgba(0,0,0,.55), inset 0 0 6px rgba(0,0,0,.35);
+  transition:transform .12s,border-color .12s}
+.reticle::after{content:"";position:absolute;left:50%;top:50%;width:4px;height:4px;
+  margin:-2px 0 0 -2px;border-radius:50%;background:rgba(255,255,255,.92)}
+.reticle.hot{border-color:var(--amber);transform:scale(1.28)}
+.reticle.hot::after{background:var(--amber)}
+.reticle.tap{animation:retTap .18s}
+@keyframes retTap{0%{transform:scale(.75)}100%{transform:scale(1)}}
 
 /* HUD */
 .hud{position:fixed;inset:0;z-index:20;pointer-events:none;display:flex;flex-direction:column;
@@ -107,6 +122,9 @@ a-scene canvas{touch-action:none}
 </style>
 </head>
 <body>
+
+<!-- Прицел -->
+<div id="reticle" class="reticle hidden"></div>
 
 <!-- Информационная панель (HUD) -->
 <div id="hud" class="hud hidden">
@@ -199,10 +217,7 @@ a-scene canvas{touch-action:none}
       <a-entity id="pieces"></a-entity>
     </a-entity>
   </a-marker>
-  <a-entity camera id="cam">
-    <a-ring id="reticle" position="0 0 -1" radius-inner="0.014" radius-outer="0.022"
-            material="shader: flat; color: #ffffff; opacity: 0.85; transparent: true"></a-ring>
-  </a-entity>
+  <a-entity camera></a-entity>
 </a-scene>
 
 <script>
@@ -271,7 +286,7 @@ AFRAME.registerComponent('game-manager', {
     this.cameraReady = false; this._canvasBound = false;
     this.raycaster = new THREE.Raycaster();
     this._origin = new THREE.Vector3(); this._dir = new THREE.Vector3(); this._quat = new THREE.Quaternion();
-    this.marker = $('marker'); this.board = $('board'); this.reticle = $('reticle');
+    this.marker = $('marker'); this.board = $('board');
     this.buildWorld(); this.bindUI(); this.bindScene();
     this.renderProgress();
     this.timerInterval = setInterval(() => this.renderTimer(), 250);
@@ -286,9 +301,12 @@ AFRAME.registerComponent('game-manager', {
   onCameraReady(){
     if(this.cameraReady) return;
     this.cameraReady = true;
+    const v = document.getElementById('arjs-video') || document.querySelector('video');
+    if(v){ v.muted = true; v.setAttribute('playsinline',''); const p = v.play(); if(p && p.catch) p.catch(()=>{}); }
     $('splash').classList.add('hidden');
     $('camError').classList.add('hidden');
     $('hud').classList.remove('hidden');
+    $('reticle').classList.remove('hidden');
     this.hint('Наведите камеру на маркер Hiro');
   },
 
@@ -414,12 +432,12 @@ AFRAME.registerComponent('game-manager', {
     const id = el ? (el.dataset.piece || el.dataset.slot) : null;
     if(id === this._hoverId) return;
     this._hoverId = id;
-    this.reticle.setAttribute('material','color', el ? '#ffb703' : '#ffffff');
-    this.reticle.setAttribute('scale', el ? '1.3 1.3 1.3' : '1 1 1');
+    $('reticle').classList.toggle('hot', !!el);
   },
 
   handleTap(){
     if(this.state.won || !this.cameraReady) return;
+    const r = $('reticle'); r.classList.remove('tap'); void r.offsetWidth; r.classList.add('tap');
     const el = this.pick(); if(!el) return;
     if(el.dataset.piece) this.onPieceTap(el.dataset.piece);
     else if(el.dataset.slot) this.onSlotTap(el.dataset.slot);
