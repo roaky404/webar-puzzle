@@ -230,7 +230,7 @@ a-scene canvas{touch-action:none}
 
 <script>
 'use strict';
-/* ===== Конфигурация деталей: кольцо радиусом 0.82 вокруг основания ===== */
+/* ===== Конфигурация деталей ===== */
 const PIECES = [
   { id:'foundation', label:'Фундамент', color:'#8d99ae',
     geom:{primitive:'box', width:0.62, height:0.06, depth:0.62},
@@ -239,8 +239,8 @@ const PIECES = [
     geom:{primitive:'box', width:0.50, height:0.32, depth:0.50},
     target:{p:[0,0.24,0],         r:[0,0,0]},  start:{p:[0.71,0.16,0.41],   r:[0,-38,0]} },
   { id:'roof',       label:'Крыша',     color:'#e63946',
-    geom:{primitive:'cone', segmentsRadial:4, radiusBottom:0.46, height:0.26},
-    target:{p:[0,0.55,0],         r:[0,45,0]}, start:{p:[-0.71,0.13,-0.41], r:[0,70,0]} },
+    geom:{primitive:'cone', segmentsRadial:4, radiusBottom:0.46, height:0.28},
+    target:{p:[0,0.57,0],         r:[0,45,0]}, start:{p:[-0.71,0.14,-0.41], r:[0,70,0]} },
   { id:'door',       label:'Дверь',     color:'#7f4f24',
     geom:{primitive:'box', width:0.13, height:0.20, depth:0.03},
     target:{p:[-0.12,0.18,0.265], r:[0,0,0]},  start:{p:[0.71,0.10,-0.41],  r:[0,-25,0]} },
@@ -249,13 +249,57 @@ const PIECES = [
     target:{p:[0.13,0.30,0.265],  r:[0,0,0]},  start:{p:[0,0.065,0.82],     r:[0,40,0]} },
   { id:'chimney',    label:'Дымоход',   color:'#5f5a52',
     geom:{primitive:'box', width:0.08, height:0.20, depth:0.08},
-    target:{p:[0.16,0.59,-0.12],  r:[0,0,0]},  start:{p:[0,0.10,-0.82],     r:[0,-15,0]} }
+    target:{p:[0.16,0.61,-0.12],  r:[0,0,0]},  start:{p:[0,0.10,-0.82],     r:[0,-15,0]} }
 ];
 const byId = {}; PIECES.forEach(p => byId[p.id] = p);
 const v3 = a => a.join(' ');
 const $ = id => document.getElementById(id);
 
-/* ===== Атмосфера: медленно поднимающиеся частицы ===== */
+/* ===== Приведение габаритов загруженной модели к конфигурации =====
+   Устраняет расхождение осей Y/Z между редактором и glTF: деталь всегда
+   получает заданные ширину, высоту и глубину и центрируется в нуле. */
+function normalizeModel(model, geom){
+  model.updateMatrixWorld(true);
+  const invRoot = new THREE.Matrix4().copy(model.matrixWorld).invert();
+  const box = new THREE.Box3(); const tmp = new THREE.Box3(); const m = new THREE.Matrix4();
+  model.traverse(o => {
+    if(o.isMesh && o.geometry){
+      o.geometry.computeBoundingBox();
+      m.multiplyMatrices(invRoot, o.matrixWorld);
+      tmp.copy(o.geometry.boundingBox).applyMatrix4(m);
+      box.union(tmp);
+    }
+  });
+  if(box.isEmpty()) return;
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  let sx, sy, sz;
+  if(geom.primitive === 'cone'){
+    const s = size.y > 1e-6 ? geom.height / size.y : 1;
+    sx = sy = sz = s;
+  }else{
+    sx = size.x > 1e-6 ? geom.width  / size.x : 1;
+    sy = size.y > 1e-6 ? geom.height / size.y : 1;
+    sz = size.z > 1e-6 ? geom.depth  / size.z : 1;
+  }
+  model.scale.set(sx, sy, sz);
+  model.position.set(-center.x * sx, -center.y * sy, -center.z * sz);
+}
+
+/* ===== Чистая обводка силуэта: только рёбра, без диагоналей триангуляции ===== */
+function makeOutline(geom, color){
+  const g = geom.primitive === 'cone'
+    ? new THREE.ConeGeometry(geom.radiusBottom, geom.height, geom.segmentsRadial || 4, 1)
+    : new THREE.BoxGeometry(geom.width, geom.height, geom.depth);
+  const edges = new THREE.EdgesGeometry(g, 1);
+  g.dispose();
+  const lines = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({
+    color: color, transparent: true, opacity: 0.5, depthTest: false, depthWrite: false }));
+  lines.raycast = function(){};
+  return lines;
+}
+
+/* ===== Атмосфера ===== */
 AFRAME.registerComponent('motes', {
   init(){
     const n = 40, pos = new Float32Array(n * 3);
@@ -286,7 +330,7 @@ AFRAME.registerComponent('motes', {
   remove(){ this.el.removeObject3D('motes'); }
 });
 
-/* ===== Звуковые сигналы ===== */
+/* ===== Звук ===== */
 const Sfx = {
   ctx:null, on:true,
   unlock(){ const AC = window.AudioContext || window.webkitAudioContext;
@@ -338,7 +382,6 @@ AFRAME.registerComponent('game-manager', {
     }, 400);
   },
 
-  /* Два фиксированных положения сцены, как в прежней версии */
   applyMode(){
     if(this.mode === 'front'){
       this.stage.setAttribute('rotation', '-90 0 0');
@@ -377,6 +420,7 @@ AFRAME.registerComponent('game-manager', {
     const slots = $('slots'), pieces = $('pieces');
     PIECES.forEach(cfg => {
       this.pieceState[cfg.id] = 'free'; this.filled[cfg.id] = false;
+
       const slot = document.createElement('a-entity');
       slot.dataset.slot = cfg.id;
       slot.setAttribute('geometry', cfg.geom);
@@ -386,11 +430,12 @@ AFRAME.registerComponent('game-manager', {
       slot.setAttribute('rotation', v3(cfg.target.r));
       slot.setAttribute('animation__pulse', {property:'material.opacity', from:0.10, to:0.24,
         dur:1500, dir:'alternate', loop:true, easing:'easeInOutSine'});
-      const wire = document.createElement('a-entity');
-      wire.setAttribute('geometry', cfg.geom);
-      wire.setAttribute('material', {shader:'flat', color:cfg.color, wireframe:true,
-        opacity:0.75, transparent:true, depthTest:false, depthWrite:false});
-      slot.appendChild(wire); slots.appendChild(slot); this.slotEls[cfg.id] = slot;
+      slot.addEventListener('loaded', () => {
+        const lines = makeOutline(cfg.geom, cfg.color);
+        slot.setObject3D('outline', lines);
+        slot._outline = lines;
+      });
+      slots.appendChild(slot); this.slotEls[cfg.id] = slot;
 
       const el = document.createElement('a-entity');
       el.dataset.piece = cfg.id;
@@ -402,7 +447,11 @@ AFRAME.registerComponent('game-manager', {
         el.removeAttribute('gltf-model');
         el.setAttribute('geometry', cfg.geom);
         el.setAttribute('material', {color:cfg.color, roughness:0.8, metalness:0.05}); };
-      el.addEventListener('model-loaded', () => { settled = true; });
+      el.addEventListener('model-loaded', ev => {
+        settled = true;
+        const model = ev.detail && ev.detail.model ? ev.detail.model : el.getObject3D('mesh');
+        if(model) normalizeModel(model, cfg.geom);
+      });
       el.addEventListener('model-error', fallback);
       setTimeout(fallback, 7000);
       const ring = document.createElement('a-ring');
@@ -590,7 +639,12 @@ AFRAME.registerComponent('game-manager', {
     const slot = this.slotEls[slotId], cfg = byId[slotId];
     slot.setAttribute('animation__err', {property:'material.color', from:cfg.color, to:'#ff2d55',
       dur:140, dir:'alternate', loop:2, easing:'easeInOutQuad'});
-    setTimeout(() => { slot.removeAttribute('animation__err'); slot.setAttribute('material','color', cfg.color); }, 620);
+    if(slot._outline) slot._outline.material.color.set('#ff2d55');
+    setTimeout(() => {
+      slot.removeAttribute('animation__err');
+      slot.setAttribute('material','color', cfg.color);
+      if(slot._outline) slot._outline.material.color.set(cfg.color);
+    }, 620);
     const sc = this.el; sc.classList.add('shake'); setTimeout(() => sc.classList.remove('shake'), 240);
     this.hint('«' + byId[this.state.selected].label + '» не подходит к этому месту');
     Sfx.play('error');
@@ -625,6 +679,7 @@ AFRAME.registerComponent('game-manager', {
       el.setAttribute('scale','1 1 1'); el._ring.setAttribute('visible', false);
       this.pieceState[cfg.id] = 'free'; this.filled[cfg.id] = false;
       slot.setAttribute('visible', true); slot.setAttribute('material','color', cfg.color);
+      if(slot._outline) slot._outline.material.color.set(cfg.color);
       slot.setAttribute('animation__pulse', {property:'material.opacity', from:0.10, to:0.24,
         dur:1500, dir:'alternate', loop:true, easing:'easeInOutSine'});
     });
