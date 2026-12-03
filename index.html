@@ -186,7 +186,7 @@ a-scene canvas{touch-action:none}
 <div id="help" class="overlay hidden">
   <div class="card help-card">
     <h2>Как играть</h2>
-    <p class="help-note">Режим <b>Вид спереди</b> включён по умолчанию: дом стоит вертикально и смотрит фасадом на вас, маркер можно держать на экране ноутбука. Режим <b>Вид сверху</b> удобен, если маркер лежит на столе. Прогресс при переключении сохраняется.</p>
+    <p class="help-note">Режим <b>Вид спереди</b> включён по умолчанию: маркер открыт на экране ноутбука, дом стоит перед вами. Режим <b>Вид сверху</b> подходит, если маркер распечатан и лежит на столе. Прогресс при переключении сохраняется.</p>
     <ol>
       <li>Откройте маркер на весь экран ноутбука и наведите на него телефон с расстояния 30-40 см.</li>
       <li>Наведите прицел на деталь и коснитесь экрана - деталь подсветится кольцом.</li>
@@ -207,7 +207,7 @@ a-scene canvas{touch-action:none}
   renderer="antialias: true; sortObjects: true;"
   game-manager>
   <a-marker preset="hiro" id="marker" smooth="true" smoothCount="5" smoothTolerance="0.01" smoothThreshold="2">
-    <a-entity id="stage" position="0 0 0.35">
+    <a-entity id="stage" rotation="-90 0 0" position="0 0 0.35">
       <a-entity light="type: ambient; intensity: 0.65; color: #fff3e0"></a-entity>
       <a-entity light="type: directional; intensity: 0.9; color: #ffd9a0" position="-1 2 1.5"></a-entity>
       <a-entity light="type: directional; intensity: 0.4; color: #7fd4ff" position="1.5 1 -2"></a-entity>
@@ -230,7 +230,7 @@ a-scene canvas{touch-action:none}
 
 <script>
 'use strict';
-/* ===== Конфигурация деталей ===== */
+/* ===== Конфигурация деталей: кольцо радиусом 0.82 вокруг основания ===== */
 const PIECES = [
   { id:'foundation', label:'Фундамент', color:'#8d99ae',
     geom:{primitive:'box', width:0.62, height:0.06, depth:0.62},
@@ -255,7 +255,7 @@ const byId = {}; PIECES.forEach(p => byId[p.id] = p);
 const v3 = a => a.join(' ');
 const $ = id => document.getElementById(id);
 
-/* ===== Атмосфера ===== */
+/* ===== Атмосфера: медленно поднимающиеся частицы ===== */
 AFRAME.registerComponent('motes', {
   init(){
     const n = 40, pos = new Float32Array(n * 3);
@@ -286,7 +286,7 @@ AFRAME.registerComponent('motes', {
   remove(){ this.el.removeObject3D('motes'); }
 });
 
-/* ===== Звук ===== */
+/* ===== Звуковые сигналы ===== */
 const Sfx = {
   ctx:null, on:true,
   unlock(){ const AC = window.AudioContext || window.webkitAudioContext;
@@ -327,9 +327,6 @@ AFRAME.registerComponent('game-manager', {
     this.raycaster = new THREE.Raycaster();
     this._origin = new THREE.Vector3(); this._local = new THREE.Vector3();
     this._dir = new THREE.Vector3(); this._quat = new THREE.Quaternion();
-    this._camPos = new THREE.Vector3(); this._camUp = new THREE.Vector3();
-    this._right = new THREE.Vector3(); this._fwd = new THREE.Vector3();
-    this._basis = new THREE.Matrix4(); this._stageQ = new THREE.Quaternion();
     this.marker = $('marker'); this.stage = $('stage'); this.board = $('board');
     this.buildWorld(); this.bindUI(); this.bindScene(); this.applyMode();
     this.renderProgress();
@@ -341,13 +338,15 @@ AFRAME.registerComponent('game-manager', {
     }, 400);
   },
 
+  /* Два фиксированных положения сцены, как в прежней версии */
   applyMode(){
     if(this.mode === 'front'){
+      this.stage.setAttribute('rotation', '-90 0 0');
       this.stage.setAttribute('position', '0 0 0.35');
       $('modeBtn').textContent = 'Вид спереди';
     }else{
+      this.stage.setAttribute('rotation', '0 0 0');
       this.stage.setAttribute('position', '0 0 0');
-      this.stage.object3D.quaternion.identity();
       $('modeBtn').textContent = 'Вид сверху';
     }
     this._coachText = '';
@@ -357,28 +356,9 @@ AFRAME.registerComponent('game-manager', {
     this.mode = this.mode === 'front' ? 'top' : 'front';
     this.applyMode();
     this.hint(this.mode === 'front'
-      ? 'Вид спереди: дом стоит фасадом к вам'
-      : 'Вид сверху: дом лежит на плоскости маркера');
+      ? 'Вид спереди: маркер на экране, дом стоит перед вами'
+      : 'Вид сверху: маркер лежит горизонтально');
     Sfx.play('mode');
-  },
-
-  /* Дом всегда стоит вертикально и смотрит фасадом на камеру */
-  orientStage(){
-    const cam = this.el.camera; if(!cam) return;
-    cam.getWorldPosition(this._camPos);
-    this.marker.object3D.worldToLocal(this._camPos);
-    this._camUp.set(0,1,0).applyQuaternion(cam.getWorldQuaternion(this._quat));
-    this._local.copy(this._camUp);
-    this.marker.object3D.worldToLocal(this._local);
-    this._camUp.copy(this._local).normalize();
-    this._fwd.copy(this._camPos);
-    this._fwd.addScaledVector(this._camUp, -this._fwd.dot(this._camUp));
-    if(this._fwd.lengthSq() < 1e-4) return;
-    this._fwd.normalize();
-    this._right.crossVectors(this._camUp, this._fwd).normalize();
-    this._basis.makeBasis(this._right, this._camUp, this._fwd);
-    this._stageQ.setFromRotationMatrix(this._basis);
-    this.stage.object3D.quaternion.copy(this._stageQ);
   },
 
   onCameraReady(){
@@ -478,7 +458,6 @@ AFRAME.registerComponent('game-manager', {
     if(!this.cameraReady) return;
     const vis = this.marker.object3D.visible;
     if(vis !== this.state.markerVisible){ this.state.markerVisible = vis; this.onMarkerChange(vis); }
-    if(vis && this.mode === 'front') this.orientStage();
     if(t - this._hoverAt > 100){ this._hoverAt = t; this.updateHover(); }
     if(t - this._coachAt > 250){ this._coachAt = t; this.updateCoach(); }
   },
@@ -502,11 +481,14 @@ AFRAME.registerComponent('game-manager', {
     const horiz = Math.hypot(this._local.x, this._local.z);
     const elev = Math.atan2(this._local.y, horiz) * 180 / Math.PI;
     const dist = this._local.length();
+    const front = this.mode === 'front';
     let msg = 'ракурс хороший', warn = false;
     if(dist < 1.7){ msg = 'отодвиньте телефон на 30-40 см'; warn = true; }
     else if(dist > 5.5){ msg = 'приблизьте телефон к маркеру'; warn = true; }
-    else if(this.mode === 'top' && elev > 72){ msg = 'наклоните телефон: слишком сверху'; warn = true; }
-    else if(this.mode === 'top' && elev < 14){ msg = 'поднимите телефон над маркером'; warn = true; }
+    else if(front && elev > 55){ msg = 'опустите телефон: смотрите на дом спереди'; warn = true; }
+    else if(front && elev < -18){ msg = 'поднимите телефон до уровня дома'; warn = true; }
+    else if(!front && elev > 72){ msg = 'наклоните телефон: слишком сверху'; warn = true; }
+    else if(!front && elev < 14){ msg = 'поднимите телефон над маркером'; warn = true; }
     const txt = 'Угол ' + Math.round(elev) + '° · ' + msg;
     if(txt !== this._coachText){ this._coachText = txt; $('coachText').textContent = txt; }
     c.classList.toggle('warn', warn);
