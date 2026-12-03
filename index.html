@@ -142,7 +142,7 @@ a-scene canvas{touch-action:none}
     <div class="hint" id="hint">Наведите камеру на маркер Hiro</div>
     <div class="hud-actions">
       <button class="icon-btn" id="helpBtn" aria-label="Как играть">?</button>
-      <button class="btn ghost sm" id="modeBtn">🖥 Экран</button>
+      <button class="btn ghost sm" id="modeBtn">Вид спереди</button>
       <button class="btn" id="resetBtn">Заново</button>
     </div>
   </div>
@@ -186,7 +186,7 @@ a-scene canvas{touch-action:none}
 <div id="help" class="overlay hidden">
   <div class="card help-card">
     <h2>Как играть</h2>
-    <p class="help-note">Режим <b>🖥 Экран</b> включён по умолчанию: маркер открыт на экране ноутбука, дом стоит вертикально перед вами фасадом к камере. Если маркер распечатан и лежит на столе, переключите кнопку на <b>📄 Стол</b>. Прогресс при переключении сохраняется.</p>
+    <p class="help-note">Режим <b>Вид спереди</b> включён по умолчанию: дом стоит вертикально и смотрит фасадом на вас, маркер можно держать на экране ноутбука. Режим <b>Вид сверху</b> удобен, если маркер лежит на столе. Прогресс при переключении сохраняется.</p>
     <ol>
       <li>Откройте маркер на весь экран ноутбука и наведите на него телефон с расстояния 30-40 см.</li>
       <li>Наведите прицел на деталь и коснитесь экрана - деталь подсветится кольцом.</li>
@@ -207,8 +207,7 @@ a-scene canvas{touch-action:none}
   renderer="antialias: true; sortObjects: true;"
   game-manager>
   <a-marker preset="hiro" id="marker" smooth="true" smoothCount="5" smoothTolerance="0.01" smoothThreshold="2">
-    <!-- Контейнер сцены: переводит вертикаль модели в плоскость экрана -->
-    <a-entity id="stage" rotation="-90 0 0" position="0 0 0.35">
+    <a-entity id="stage" position="0 0 0.35">
       <a-entity light="type: ambient; intensity: 0.65; color: #fff3e0"></a-entity>
       <a-entity light="type: directional; intensity: 0.9; color: #ffd9a0" position="-1 2 1.5"></a-entity>
       <a-entity light="type: directional; intensity: 0.4; color: #7fd4ff" position="1.5 1 -2"></a-entity>
@@ -231,7 +230,7 @@ a-scene canvas{touch-action:none}
 
 <script>
 'use strict';
-/* ===== Конфигурация деталей: кольцо радиусом 0.82 вокруг основания ===== */
+/* ===== Конфигурация деталей ===== */
 const PIECES = [
   { id:'foundation', label:'Фундамент', color:'#8d99ae',
     geom:{primitive:'box', width:0.62, height:0.06, depth:0.62},
@@ -241,7 +240,7 @@ const PIECES = [
     target:{p:[0,0.24,0],         r:[0,0,0]},  start:{p:[0.71,0.16,0.41],   r:[0,-38,0]} },
   { id:'roof',       label:'Крыша',     color:'#e63946',
     geom:{primitive:'cone', segmentsRadial:4, radiusBottom:0.46, height:0.26},
-    target:{p:[0,0.53,0],         r:[0,45,0]}, start:{p:[-0.71,0.13,-0.41], r:[0,70,0]} },
+    target:{p:[0,0.55,0],         r:[0,45,0]}, start:{p:[-0.71,0.13,-0.41], r:[0,70,0]} },
   { id:'door',       label:'Дверь',     color:'#7f4f24',
     geom:{primitive:'box', width:0.13, height:0.20, depth:0.03},
     target:{p:[-0.12,0.18,0.265], r:[0,0,0]},  start:{p:[0.71,0.10,-0.41],  r:[0,-25,0]} },
@@ -250,13 +249,13 @@ const PIECES = [
     target:{p:[0.13,0.30,0.265],  r:[0,0,0]},  start:{p:[0,0.065,0.82],     r:[0,40,0]} },
   { id:'chimney',    label:'Дымоход',   color:'#5f5a52',
     geom:{primitive:'box', width:0.08, height:0.20, depth:0.08},
-    target:{p:[0.16,0.57,-0.12],  r:[0,0,0]},  start:{p:[0,0.10,-0.82],     r:[0,-15,0]} }
+    target:{p:[0.16,0.59,-0.12],  r:[0,0,0]},  start:{p:[0,0.10,-0.82],     r:[0,-15,0]} }
 ];
 const byId = {}; PIECES.forEach(p => byId[p.id] = p);
 const v3 = a => a.join(' ');
 const $ = id => document.getElementById(id);
 
-/* ===== Атмосфера: медленно поднимающиеся частицы ===== */
+/* ===== Атмосфера ===== */
 AFRAME.registerComponent('motes', {
   init(){
     const n = 40, pos = new Float32Array(n * 3);
@@ -287,7 +286,7 @@ AFRAME.registerComponent('motes', {
   remove(){ this.el.removeObject3D('motes'); }
 });
 
-/* ===== Звуковые сигналы ===== */
+/* ===== Звук ===== */
 const Sfx = {
   ctx:null, on:true,
   unlock(){ const AC = window.AudioContext || window.webkitAudioContext;
@@ -324,10 +323,13 @@ AFRAME.registerComponent('game-manager', {
     this.gen = 0; this._hoverAt = 0; this._hoverId = null; this._lastTimer = '';
     this._coachAt = 0; this._coachText = '';
     this.cameraReady = false; this._canvasBound = false;
-    this.mode = 'screen';
+    this.mode = 'front';
     this.raycaster = new THREE.Raycaster();
     this._origin = new THREE.Vector3(); this._local = new THREE.Vector3();
     this._dir = new THREE.Vector3(); this._quat = new THREE.Quaternion();
+    this._camPos = new THREE.Vector3(); this._camUp = new THREE.Vector3();
+    this._right = new THREE.Vector3(); this._fwd = new THREE.Vector3();
+    this._basis = new THREE.Matrix4(); this._stageQ = new THREE.Quaternion();
     this.marker = $('marker'); this.stage = $('stage'); this.board = $('board');
     this.buildWorld(); this.bindUI(); this.bindScene(); this.applyMode();
     this.renderProgress();
@@ -339,27 +341,44 @@ AFRAME.registerComponent('game-manager', {
     }, 400);
   },
 
-  /* Режим размещения маркера: вертикальный экран или горизонтальный стол */
   applyMode(){
-    if(this.mode === 'screen'){
-      this.stage.setAttribute('rotation', '-90 0 0');
+    if(this.mode === 'front'){
       this.stage.setAttribute('position', '0 0 0.35');
-      $('modeBtn').textContent = '🖥 Экран';
+      $('modeBtn').textContent = 'Вид спереди';
     }else{
-      this.stage.setAttribute('rotation', '0 0 0');
       this.stage.setAttribute('position', '0 0 0');
-      $('modeBtn').textContent = '📄 Стол';
+      this.stage.object3D.quaternion.identity();
+      $('modeBtn').textContent = 'Вид сверху';
     }
     this._coachText = '';
   },
 
   toggleMode(){
-    this.mode = this.mode === 'screen' ? 'table' : 'screen';
+    this.mode = this.mode === 'front' ? 'top' : 'front';
     this.applyMode();
-    this.hint(this.mode === 'screen'
-      ? 'Режим «Экран»: маркер на ноутбуке, дом стоит перед вами'
-      : 'Режим «Стол»: маркер лежит горизонтально');
+    this.hint(this.mode === 'front'
+      ? 'Вид спереди: дом стоит фасадом к вам'
+      : 'Вид сверху: дом лежит на плоскости маркера');
     Sfx.play('mode');
+  },
+
+  /* Дом всегда стоит вертикально и смотрит фасадом на камеру */
+  orientStage(){
+    const cam = this.el.camera; if(!cam) return;
+    cam.getWorldPosition(this._camPos);
+    this.marker.object3D.worldToLocal(this._camPos);
+    this._camUp.set(0,1,0).applyQuaternion(cam.getWorldQuaternion(this._quat));
+    this._local.copy(this._camUp);
+    this.marker.object3D.worldToLocal(this._local);
+    this._camUp.copy(this._local).normalize();
+    this._fwd.copy(this._camPos);
+    this._fwd.addScaledVector(this._camUp, -this._fwd.dot(this._camUp));
+    if(this._fwd.lengthSq() < 1e-4) return;
+    this._fwd.normalize();
+    this._right.crossVectors(this._camUp, this._fwd).normalize();
+    this._basis.makeBasis(this._right, this._camUp, this._fwd);
+    this._stageQ.setFromRotationMatrix(this._basis);
+    this.stage.object3D.quaternion.copy(this._stageQ);
   },
 
   onCameraReady(){
@@ -459,6 +478,7 @@ AFRAME.registerComponent('game-manager', {
     if(!this.cameraReady) return;
     const vis = this.marker.object3D.visible;
     if(vis !== this.state.markerVisible){ this.state.markerVisible = vis; this.onMarkerChange(vis); }
+    if(vis && this.mode === 'front') this.orientStage();
     if(t - this._hoverAt > 100){ this._hoverAt = t; this.updateHover(); }
     if(t - this._coachAt > 250){ this._coachAt = t; this.updateCoach(); }
   },
@@ -472,7 +492,6 @@ AFRAME.registerComponent('game-manager', {
     }
   },
 
-  /* Ракурс считается относительно дома, а не плоскости маркера */
   updateCoach(){
     const c = $('coach');
     if(!this.state.markerVisible || this.state.won){ c.classList.add('hidden'); return; }
@@ -483,14 +502,11 @@ AFRAME.registerComponent('game-manager', {
     const horiz = Math.hypot(this._local.x, this._local.z);
     const elev = Math.atan2(this._local.y, horiz) * 180 / Math.PI;
     const dist = this._local.length();
-    const screen = this.mode === 'screen';
     let msg = 'ракурс хороший', warn = false;
     if(dist < 1.7){ msg = 'отодвиньте телефон на 30-40 см'; warn = true; }
     else if(dist > 5.5){ msg = 'приблизьте телефон к маркеру'; warn = true; }
-    else if(screen && elev > 55){ msg = 'опустите телефон: смотрите на дом спереди'; warn = true; }
-    else if(screen && elev < -18){ msg = 'поднимите телефон до уровня дома'; warn = true; }
-    else if(!screen && elev > 72){ msg = 'наклоните телефон: слишком сверху'; warn = true; }
-    else if(!screen && elev < 14){ msg = 'поднимите телефон над маркером'; warn = true; }
+    else if(this.mode === 'top' && elev > 72){ msg = 'наклоните телефон: слишком сверху'; warn = true; }
+    else if(this.mode === 'top' && elev < 14){ msg = 'поднимите телефон над маркером'; warn = true; }
     const txt = 'Угол ' + Math.round(elev) + '° · ' + msg;
     if(txt !== this._coachText){ this._coachText = txt; $('coachText').textContent = txt; }
     c.classList.toggle('warn', warn);
